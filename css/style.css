@@ -1771,3 +1771,18 @@ body {
     transform: translateY(0);
   }
 }
+
+/* Spam trap field: hidden from people, visible to bots */
+.hp-field {
+  position: absolute !important;
+  left: -10000px !important;
+  top: auto !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+}
+
+.contact-form-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

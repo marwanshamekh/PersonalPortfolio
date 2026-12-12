@@ -404,7 +404,7 @@ document.addEventListener('DOMContentLoaded', () => {
       title: 'Game Review - Gaming Platform',
       image: 'assets/images/project-3.webp',
       liveUrl: 'https://game-reviews-omega.vercel.app/',
-      sourceUrl: 'http://github.com/marwanmuhmmed25122007-tech/game-review-website',
+      sourceUrl: 'https://github.com/marwanmuhmmed25122007-tech/game-review-website',
       role: 'Front-End Developer',
       techStack: 'HTML5, CSS3, JavaScript (ES6+),  Modern CSS Grid',
       coreFeatures: [
@@ -719,13 +719,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Contact Form Google Sheets Integration
-  const scriptURL = 'https://script.google.com/macros/s/AKfycbwMJ-1gjYDqofeIjNXi9Bxqq2sNPQrP9jIkwdM53mqnMkTt7_HQc5d6dJ5ZyoTsnNCC/exec';
+  // Contact form: sent to our own /api/contact endpoint (the Google Sheet link stays on the server)
+  const contactEndpoint = '/api/contact';
   const contactForm = document.getElementById('contactForm') || document.getElementById('contact-form');
   const contactStatus = document.getElementById('contactFormStatus');
   const contactNameInput = document.getElementById('contactName');
   const contactEmailInput = document.getElementById('contactEmail');
   const contactMessageInput = document.getElementById('contactMessage');
+  const contactWebsiteInput = document.getElementById('contactWebsite');
+  const contactSubmitBtn = document.getElementById('contactSubmitBtn');
+  const formReadyAt = Date.now();
+  let isSending = false;
+
+  const showContactStatus = (text, type) => {
+    if (!contactStatus) return;
+    contactStatus.style.display = 'block';
+    contactStatus.textContent = text;
+    contactStatus.className = `contact-form-status is-${type}`;
+  };
 
   if (contactForm) {
     [contactNameInput, contactEmailInput, contactMessageInput].forEach((input) => {
@@ -739,10 +750,12 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    const limits = { name: 100, email: 254, message: 5000 };
 
-    contactForm.addEventListener('submit', (e) => {
+    contactForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (isSending) return;
 
       const name = contactNameInput ? contactNameInput.value.trim() : '';
       const email = contactEmailInput ? contactEmailInput.value.trim() : '';
@@ -750,59 +763,76 @@ document.addEventListener('DOMContentLoaded', () => {
 
       let hasError = false;
 
-      if (!name) {
+      if (!name || name.length > limits.name) {
         if (contactNameInput) contactNameInput.classList.add('is-invalid');
         hasError = true;
       }
-      if (!email || !emailRegex.test(email)) {
+      if (!email || email.length > limits.email || !emailRegex.test(email)) {
         if (contactEmailInput) contactEmailInput.classList.add('is-invalid');
         hasError = true;
       }
-      if (!message) {
+      if (!message || message.length > limits.message) {
         if (contactMessageInput) contactMessageInput.classList.add('is-invalid');
         hasError = true;
       }
 
       if (hasError) {
-        if (contactStatus) {
-          contactStatus.style.display = 'block';
-          contactStatus.textContent = 'Please fill out all fields with a valid email address.';
-          contactStatus.className = 'contact-form-status is-error';
-        }
+        showContactStatus('Please fill out all fields with a valid email address.', 'error');
         const firstInvalid = contactForm.querySelector('.is-invalid');
         if (firstInvalid) firstInvalid.focus();
         return;
       }
 
-      const requestBody = new FormData(contactForm);
+      isSending = true;
+      const originalBtnText = contactSubmitBtn ? contactSubmitBtn.textContent : '';
+      if (contactSubmitBtn) {
+        contactSubmitBtn.disabled = true;
+        contactSubmitBtn.textContent = 'Sending...';
+      }
 
-      const handleSuccess = () => {
-        contactForm.reset();
-        if (contactStatus) {
-          contactStatus.style.display = 'block';
-          contactStatus.textContent = 'Your message has been sent successfully!';
-          contactStatus.className = 'contact-form-status is-success';
-
-          setTimeout(() => {
-            contactStatus.style.display = 'none';
-            contactStatus.className = 'contact-form-status';
-          }, 4000);
-        }
-      };
-
-      fetch(scriptURL, {
-        method: 'POST',
-        body: requestBody,
-        mode: 'no-cors'
-      })
-        .then(() => {
-          handleSuccess();
-        })
-        .catch((error) => {
-          console.error('Error!', error.message);
+      try {
+        const response = await fetch(contactEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            email,
+            message,
+            website: contactWebsiteInput ? contactWebsiteInput.value : '',
+            elapsed: Date.now() - formReadyAt
+          })
         });
+
+        let result = null;
+        try {
+          result = await response.json();
+        } catch (err) {
+          result = null;
+        }
+
+        if (response.ok && result && result.ok) {
+          contactForm.reset();
+          showContactStatus('Your message has been sent successfully!', 'success');
+          setTimeout(() => {
+            if (contactStatus) {
+              contactStatus.style.display = 'none';
+              contactStatus.className = 'contact-form-status';
+            }
+          }, 4000);
+        } else if (response.status === 429) {
+          showContactStatus('Too many messages. Please wait a few minutes and try again.', 'error');
+        } else {
+          showContactStatus('Sorry, your message could not be sent. Please try again or email me directly.', 'error');
+        }
+      } catch (error) {
+        showContactStatus('Network error. Please check your connection and try again.', 'error');
+      } finally {
+        isSending = false;
+        if (contactSubmitBtn) {
+          contactSubmitBtn.disabled = false;
+          contactSubmitBtn.textContent = originalBtnText;
+        }
+      }
     });
   }
 });
-
-
