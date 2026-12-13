@@ -58,7 +58,7 @@ async function build() {
   await copyDir(path.join(root, 'js', 'vendor'), path.join(dist, 'js', 'vendor'));
 
   // Our own JavaScript: obfuscated
-  for (const rel of ['js/main.js', 'js/theme.js']) {
+  for (const rel of ['js/main.js', 'js/theme.js', 'js/buddy.js']) {
     const code = await fs.readFile(path.join(root, rel), 'utf8');
     const options = rel.endsWith('theme.js')
       ? { ...obfuscatorOptions, controlFlowFlattening: false, deadCodeInjection: false, selfDefending: false }
@@ -69,7 +69,7 @@ async function build() {
 
   // CSS: minified (comments and formatting removed)
   const cleaner = new CleanCSS({ level: 2 });
-  for (const rel of ['css/style.css', 'css/responsive.css', 'css/vendor/lenis.css']) {
+  for (const rel of ['css/style.css', 'css/responsive.css', 'css/buddy.css', 'css/vendor/lenis.css']) {
     const css = await fs.readFile(path.join(root, rel), 'utf8');
     const out = cleaner.minify(css);
     if (out.errors.length) throw new Error(`${rel}: ${out.errors.join(', ')}`);

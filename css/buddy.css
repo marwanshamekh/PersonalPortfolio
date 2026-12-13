@@ -1,0 +1,204 @@
+/* Mini Marwan: pixel-art site buddy */
+.buddy {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+  font-family: var(--font-primary);
+}
+
+.buddy > * {
+  pointer-events: auto;
+}
+
+.buddy-bubble {
+  position: relative;
+  max-width: 240px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-md);
+  color: var(--text-main);
+  font-size: 13.5px;
+  line-height: 1.5;
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+  transform-origin: bottom right;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+.buddy-bubble::after {
+  content: "";
+  position: absolute;
+  right: 30px;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: var(--bg-card);
+  border-right: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-light);
+  transform: rotate(45deg);
+}
+
+.buddy-bubble.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.buddy-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.buddy-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0;
+  transform: translateX(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+.buddy.menu-open .buddy-menu {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.buddy-menu button,
+.buddy-reopen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-main);
+  font: 500 12px/1.2 var(--font-primary);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.buddy-menu button:hover,
+.buddy-reopen:hover {
+  border-color: var(--accent-green);
+  color: var(--accent-green);
+}
+
+.buddy-menu button:focus-visible,
+.buddy-reopen:focus-visible,
+.buddy-character:focus-visible {
+  outline: 2px solid var(--accent-green);
+  outline-offset: 3px;
+}
+
+.buddy-character {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.buddy-character svg {
+  display: block;
+  width: 64px;
+  height: 96px;
+  image-rendering: pixelated;
+  animation: buddy-bob 2.4s ease-in-out infinite;
+  transform-origin: 50% 95%;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.18));
+}
+
+.buddy.is-dancing .buddy-character svg {
+  animation: buddy-dance 0.5s ease-in-out infinite;
+}
+
+.buddy.is-happy .buddy-character svg {
+  animation: buddy-jump 0.45s ease-out 2;
+}
+
+.buddy-reopen {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 18px;
+}
+
+.buddy.is-hidden .buddy-bubble,
+.buddy.is-hidden .buddy-row {
+  display: none;
+}
+
+.buddy:not(.is-hidden) .buddy-reopen {
+  display: none;
+}
+
+@keyframes buddy-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes buddy-dance {
+  0% { transform: translateY(0) rotate(0); }
+  25% { transform: translateY(-8px) rotate(-8deg); }
+  50% { transform: translateY(0) rotate(0); }
+  75% { transform: translateY(-8px) rotate(8deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
+
+@keyframes buddy-jump {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-14px); }
+}
+
+@media (max-width: 600px) {
+  .buddy {
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .buddy-bubble {
+    max-width: 200px;
+    font-size: 12.5px;
+    padding: 8px 12px;
+  }
+
+  .buddy-character svg {
+    width: 48px;
+    height: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .buddy-character svg,
+  .buddy.is-dancing .buddy-character svg,
+  .buddy.is-happy .buddy-character svg {
+    animation: none;
+  }
+
+  .buddy-bubble,
+  .buddy-menu {
+    transition: none;
+  }
+}
+
+@media print {
+  .buddy {
+    display: none;
+  }
+}
