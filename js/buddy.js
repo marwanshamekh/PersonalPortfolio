@@ -34,16 +34,38 @@ document.addEventListener('DOMContentLoaded', () => {
     '...kkkkkk..kkkkkk...'
   ];
 
-  const HAIRSTYLES = [
-    { name: 'short curls', rows: null },
-    { name: 'buzz cut', rows: ['....................', '......HHHHHHHH......', '....HHHHHHHHHHHH....'] },
-    { name: 'tall curly top', rows: ['.....hHhHhHhHhH.....', '....HHhHHhHHhHHH....', '....HHHHHHHHHHHH....'] }
+  // Sitting poses: the head and chest move down 2 rows, the lower body is replaced
+  const EMPTY_ROW = '....................';
+  const LAPTOP_BOTTOM = [
+    '.JJGGGGGGGGGGGGGGJJ.',
+    '.JJGGGGGGGGGGGGGGJJ.',
+    '.JJGGGGGGggGGGGGGJJ.',
+    '.JJGGGGGGggGGGGGGJJ.',
+    '.SSGGGGGGGGGGGGGGSS.',
+    '..GGGGGGGGGGGGGGGG..',
+    '.kkkkkkkkkkkkkkkkkk.',
+    'PPPPPPPPPPPPPPPPPPPP',
+    'KKPPPPPPPPPPPPPPPPKK',
+    'kk................kk',
+    EMPTY_ROW
+  ];
+  const SLEEP_BOTTOM = [
+    '.JJjJJJJJLLJJJJJjJJ.',
+    '.JJjJJJJJZJJJJJJjJJ.',
+    '.JJjJJJJJZJJJJJJjJJ.',
+    '..JJJJJJJZJJJJJJJJ..',
+    '...JJJJJJjJJJJJJJ...',
+    '....PPPPPPPPPPPP....',
+    '..PPPPPPPPPPPPPPPP..',
+    'PPPPPPPPPPPPPPPPPPPP',
+    'KKPPPPPPPPPPPPPPPPKK',
+    'kk................kk',
+    EMPTY_ROW
   ];
 
-  const HAIR_COLORS = [
-    ['#1a1410', '#3a2c22'],
-    ['#4a2e1c', '#6b4423'],
-    ['#c9a24e', '#e2c27a']
+  const HAIRSTYLES = [
+    { name: 'curly', rows: null },
+    { name: 'buzz cut', rows: [EMPTY_ROW, '......HHHHHHHH......', '....HHHHHHHHHHHH....'] }
   ];
 
   const OUTFITS = [
@@ -54,9 +76,18 @@ document.addEventListener('DOMContentLoaded', () => {
   ];
 
   const FIXED_COLORS = {
+    H: '#1a1410', h: '#3a2c22', B: '#1a1410',
     S: '#b07a55', s: '#8f5f40', W: '#f3efe9', E: '#1b1b1b', M: '#6e3527',
-    P: '#5c636e', p: '#454b55', K: '#1d1d1d', k: '#d6d6d6'
+    P: '#5c636e', p: '#454b55', K: '#1d1d1d', k: '#d6d6d6',
+    G: '#8a9099', g: '#c8ccd2'
   };
+
+  const DANCES = [
+    { id: 'groove', pose: 'stand', line: 'Groove time!' },
+    { id: 'cheer', pose: 'cheer', line: 'Hands up!' },
+    { id: 'spin', pose: 'stand', line: 'Watch me spin!' },
+    { id: 'shuffle', pose: 'shuffle', line: 'Little shuffle!' }
+  ];
 
   const SECTION_LINES = {
     hero: "Hi! I'm mini Marwan. Scroll down and I'll show you around.",
@@ -72,6 +103,9 @@ document.addEventListener('DOMContentLoaded', () => {
     (s) => `I've built real projects with ${s}.`
   ];
 
+  const IDLE_LAPTOP_MS = 20000;
+  const IDLE_SLEEP_MS = 60000;
+  const DANCE_MS = 6000;
   const STORAGE_KEY = 'buddyPrefs';
   const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -84,30 +118,36 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  const clampIndex = (value, length) => (Number.isInteger(value) && value >= 0 && value < length ? value : 0);
+  const saved = loadPrefs();
+  const savedPos = saved.pos && Number.isFinite(saved.pos.x) && Number.isFinite(saved.pos.y) ? saved.pos : null;
+
+  const state = {
+    prefs: {
+      hair: clampIndex(saved.hair, HAIRSTYLES.length),
+      outfit: clampIndex(saved.outfit, OUTFITS.length),
+      hidden: saved.hidden === true,
+      pos: savedPos ? { x: savedPos.x, y: savedPos.y, left: savedPos.left === true } : null
+    },
+    pose: 'stand',
+    frame: 0,
+    blink: false,
+    look: 0,
+    danceIndex: -1,
+    poseTimer: null,
+    hideTimer: null,
+    lastSpoken: '',
+    lastSpokenAt: 0,
+    lastActive: Date.now(),
+    seenSections: new Set()
+  };
+
   const savePrefs = () => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.prefs));
     } catch (e) {
       // Storage is optional
     }
-  };
-
-  const clampIndex = (value, length) => (Number.isInteger(value) && value >= 0 && value < length ? value : 0);
-  const saved = loadPrefs();
-
-  const state = {
-    prefs: {
-      hair: clampIndex(saved.hair, HAIRSTYLES.length),
-      hairColor: clampIndex(saved.hairColor, HAIR_COLORS.length),
-      outfit: clampIndex(saved.outfit, OUTFITS.length),
-      hidden: saved.hidden === true
-    },
-    blink: false,
-    look: 0,
-    hideTimer: null,
-    lastSpoken: '',
-    lastSpokenAt: 0,
-    seenSections: new Set()
   };
 
   // Build the widget
@@ -119,11 +159,13 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="buddy-row">
       <div class="buddy-menu" id="buddyMenu">
         <button type="button" data-action="dance">Dance</button>
+        <button type="button" data-action="hi">Say hi</button>
         <button type="button" data-action="hair">Hair</button>
         <button type="button" data-action="outfit">Outfit</button>
         <button type="button" data-action="hide">Hide</button>
       </div>
-      <button type="button" class="buddy-character" aria-label="Mini Marwan, open options" aria-expanded="false" aria-controls="buddyMenu">
+      <button type="button" class="buddy-character" aria-label="Mini Marwan. Click for options, or drag to move him." aria-expanded="false" aria-controls="buddyMenu">
+        <span class="buddy-fx" aria-hidden="true"></span>
         <svg viewBox="0 0 20 30" shape-rendering="crispEdges" aria-hidden="true" focusable="false"></svg>
       </button>
     </div>
@@ -136,59 +178,122 @@ document.addEventListener('DOMContentLoaded', () => {
   const bubble = root.querySelector('.buddy-bubble');
   const characterBtn = root.querySelector('.buddy-character');
   const svg = characterBtn.querySelector('svg');
+  const fx = characterBtn.querySelector('.buddy-fx');
   const reopenBtn = root.querySelector('.buddy-reopen');
   const reopenSvg = reopenBtn.querySelector('svg');
   const menu = root.querySelector('.buddy-menu');
 
-  const buildGrid = () => {
-    const grid = BASE.slice();
-    const hairRows = HAIRSTYLES[state.prefs.hair].rows;
-    if (hairRows) {
-      grid[0] = hairRows[0];
-      grid[1] = hairRows[1];
-      grid[2] = hairRows[2];
+  // ---------- Drawing ----------
+  const setCell = (grid, row, col, key) => {
+    const line = grid[row];
+    if (!line || col < 0 || col >= line.length) return;
+    grid[row] = line.slice(0, col) + key + line.slice(col + 1);
+  };
+
+  const raiseArm = (grid, side, tilt, off) => {
+    const outer = side === 'right' ? [17, 18] : [1, 2];
+    const inner = side === 'right' ? 16 : 3;
+    const step = side === 'right' ? 1 : -1;
+
+    for (let r = off + 14; r <= off + 20; r += 1) {
+      outer.forEach((c) => setCell(grid, r, c, '.'));
+      if (grid[r][inner] === 'j') setCell(grid, r, inner, 'J');
     }
-    if (!state.blink && state.look !== 0) {
-      const eyes = grid[6].split('');
-      [6, 12].forEach((i) => {
-        eyes[i] = state.look > 0 ? 'W' : 'E';
-        eyes[i + 1] = state.look > 0 ? 'E' : 'W';
-      });
-      grid[6] = eyes.join('');
+
+    const handCols = tilt ? outer.map((c) => c + step) : outer;
+    const upperCols = tilt ? outer.map((c) => c + step) : outer;
+    [off + 7, off + 8].forEach((r) => handCols.forEach((c) => setCell(grid, r, c, 'S')));
+    [off + 9, off + 10].forEach((r) => upperCols.forEach((c) => setCell(grid, r, c, 'J')));
+    [off + 11, off + 12].forEach((r) => outer.forEach((c) => setCell(grid, r, c, 'J')));
+  };
+
+  const liftFoot = (grid, side) => {
+    if (side === 'left') {
+      grid[27] = '...KKKKKK..PPPPP....';
+      grid[28] = '...kkkkkk..KKKKKK...';
+      grid[29] = '...........kkkkkk...';
+    } else {
+      grid[27] = '....PPPPP..KKKKKK...';
+      grid[28] = '...KKKKKK..kkkkkk...';
+      grid[29] = '...kkkkkk...........';
+    }
+  };
+
+  const buildGrid = () => {
+    const { pose, frame } = state;
+    const sitting = pose === 'laptop' || pose === 'sleep';
+    const off = sitting ? 2 : 0;
+    const grid = sitting
+      ? [EMPTY_ROW, EMPTY_ROW, ...BASE.slice(0, 17), ...(pose === 'laptop' ? LAPTOP_BOTTOM : SLEEP_BOTTOM)]
+      : BASE.slice();
+
+    const hairRows = HAIRSTYLES[state.prefs.hair].rows;
+    if (hairRows) hairRows.forEach((row, i) => { grid[off + i] = row; });
+
+    const armsUp = pose === 'held' || pose === 'stretch' || (pose === 'cheer' && frame % 2 === 1);
+    if (pose === 'wave') raiseArm(grid, 'right', frame % 2 === 1, off);
+    if (armsUp) {
+      raiseArm(grid, 'right', false, off);
+      raiseArm(grid, 'left', false, off);
+    }
+    if (pose === 'shuffle') liftFoot(grid, frame % 2 === 0 ? 'left' : 'right');
+    if (pose === 'laptop' && frame % 2 === 1) grid[off + 21] = '.sSGGGGGGGGGGGGGGSs.';
+
+    const eyeRow = off + 6;
+    const eyeCols = [6, 7, 12, 13];
+    if (pose === 'sleep' || state.blink) {
+      eyeCols.forEach((c) => setCell(grid, eyeRow, c, 'C'));
+    } else if (pose === 'laptop') {
+      eyeCols.forEach((c) => setCell(grid, eyeRow, c, 'D'));
+    } else if (state.look !== 0) {
+      setCell(grid, eyeRow, 6, state.look > 0 ? 'W' : 'E');
+      setCell(grid, eyeRow, 7, state.look > 0 ? 'E' : 'W');
+      setCell(grid, eyeRow, 12, state.look > 0 ? 'W' : 'E');
+      setCell(grid, eyeRow, 13, state.look > 0 ? 'E' : 'W');
+    }
+
+    if (pose === 'sleep' || pose === 'held' || pose === 'stretch') {
+      grid[off + 9] = '....sSSSSMMSSSSs....';
     }
     return grid;
   };
 
-  const renderInto = (target) => {
-    const outfit = OUTFITS[state.prefs.outfit];
-    const [hairMain, hairLight] = HAIR_COLORS[state.prefs.hairColor];
-    const colors = {
-      ...FIXED_COLORS,
-      H: hairMain, h: hairLight, B: hairMain,
-      J: outfit.J, j: outfit.j, Z: outfit.Z, T: outfit.T, L: outfit.L
-    };
+  const NS = 'http://www.w3.org/2000/svg';
+  const addRect = (fragment, x, y, w, h, fill) => {
+    const rect = document.createElementNS(NS, 'rect');
+    rect.setAttribute('x', x);
+    rect.setAttribute('y', y);
+    rect.setAttribute('width', w);
+    rect.setAttribute('height', h);
+    rect.setAttribute('fill', fill);
+    fragment.appendChild(rect);
+  };
 
-    const ns = 'http://www.w3.org/2000/svg';
+  const renderInto = (target, grid) => {
+    const outfit = OUTFITS[state.prefs.outfit];
+    const colors = { ...FIXED_COLORS, J: outfit.J, j: outfit.j, Z: outfit.Z, T: outfit.T, L: outfit.L };
     const fragment = document.createDocumentFragment();
-    buildGrid().forEach((row, y) => {
+
+    grid.forEach((row, y) => {
       let x = 0;
       while (x < row.length) {
         const key = row[x];
-        if (key === '.') {
+        if (key === '.') { x += 1; continue; }
+        if (key === 'C') {
+          addRect(fragment, x, y, 1, 1, colors.S);
+          addRect(fragment, x, y + 0.55, 1, 0.35, colors.E);
+          x += 1;
+          continue;
+        }
+        if (key === 'D') {
+          addRect(fragment, x, y, 1, 0.5, colors.W);
+          addRect(fragment, x, y + 0.5, 1, 0.5, colors.E);
           x += 1;
           continue;
         }
         let width = 1;
         while (row[x + width] === key) width += 1;
-
-        const rect = document.createElementNS(ns, 'rect');
-        const isClosedEye = state.blink && y === 6 && (key === 'W' || key === 'E');
-        rect.setAttribute('x', x);
-        rect.setAttribute('y', isClosedEye ? 6.6 : y);
-        rect.setAttribute('width', width);
-        rect.setAttribute('height', isClosedEye ? 0.4 : 1);
-        rect.setAttribute('fill', isClosedEye ? colors.E : colors[key]);
-        fragment.appendChild(rect);
+        addRect(fragment, x, y, width, 1, colors[key]);
         x += width;
       }
     });
@@ -196,13 +301,34 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const draw = () => {
-    renderInto(svg);
-    renderInto(reopenSvg);
+    const grid = buildGrid();
+    renderInto(svg, grid);
+    renderInto(reopenSvg, grid);
   };
 
-  const hideBubble = () => {
-    bubble.classList.remove('is-visible');
+  // ---------- Effects above the head ----------
+  const setFx = (pose) => {
+    fx.replaceChildren();
+    fx.className = 'buddy-fx';
+    if (pose === 'sleep') {
+      fx.classList.add('is-sleep');
+      ['z', 'z', 'Z'].forEach((letter) => {
+        const span = document.createElement('span');
+        span.textContent = letter;
+        fx.appendChild(span);
+      });
+    } else if (pose === 'laptop') {
+      fx.classList.add('is-code');
+      ['</>', '{ }', ';'].forEach((sign) => {
+        const span = document.createElement('span');
+        span.textContent = sign;
+        fx.appendChild(span);
+      });
+    }
   };
+
+  // ---------- Speech ----------
+  const hideBubble = () => bubble.classList.remove('is-visible');
 
   const say = (text, { force = false, duration = 5500 } = {}) => {
     if (state.prefs.hidden || !text) return;
@@ -216,14 +342,50 @@ document.addEventListener('DOMContentLoaded', () => {
     state.hideTimer = setTimeout(hideBubble, duration);
   };
 
-  const cleanText = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+  // ---------- Poses ----------
+  const setPose = (pose, { ms = 0, dance = '' } = {}) => {
+    clearTimeout(state.poseTimer);
+    state.pose = pose;
+    state.frame = 0;
+    if (dance) root.dataset.dance = dance;
+    else delete root.dataset.dance;
+    root.classList.toggle('is-sitting', pose === 'laptop');
+    root.classList.toggle('is-sleeping', pose === 'sleep');
+    setFx(pose);
+    draw();
+    if (ms) state.poseTimer = setTimeout(() => setPose('stand'), ms);
+  };
 
+  const startNextDance = () => {
+    state.danceIndex = (state.danceIndex + 1) % DANCES.length;
+    const dance = DANCES[state.danceIndex];
+    setPose(dance.pose, { ms: DANCE_MS, dance: dance.id });
+    say(dance.line, { force: true, duration: 2500 });
+  };
+
+  // Waving says hi without words
+  const wave = ({ quiet = true } = {}) => {
+    if (quiet) hideBubble();
+    setPose('wave', { ms: 2400 });
+  };
+
+  const celebrate = () => {
+    setPose('cheer', { ms: 1800, dance: 'cheer' });
+  };
+
+  // Animation frames (waving hand, dancing arms and feet, typing)
+  const ANIMATED = new Set(['wave', 'cheer', 'shuffle', 'laptop']);
+  setInterval(() => {
+    if (document.hidden || state.prefs.hidden || !ANIMATED.has(state.pose)) return;
+    state.frame += 1;
+    draw();
+  }, 260);
+
+  // ---------- Menu ----------
   const setMenuOpen = (open) => {
     root.classList.toggle('menu-open', open);
     characterBtn.setAttribute('aria-expanded', String(open));
-    menu.querySelectorAll('button').forEach((btn) => {
-      btn.tabIndex = open ? 0 : -1;
-    });
+    menu.querySelectorAll('button').forEach((btn) => { btn.tabIndex = open ? 0 : -1; });
   };
 
   const setHidden = (hidden) => {
@@ -231,26 +393,11 @@ document.addEventListener('DOMContentLoaded', () => {
     root.classList.toggle('is-hidden', hidden);
     if (hidden) {
       setMenuOpen(false);
-      root.classList.remove('is-dancing');
+      setPose('stand');
       hideBubble();
     }
     savePrefs();
   };
-
-  const celebrate = () => {
-    if (prefersReducedMotion) return;
-    root.classList.remove('is-happy');
-    void root.offsetWidth;
-    root.classList.add('is-happy');
-    setTimeout(() => root.classList.remove('is-happy'), 1000);
-  };
-
-  // Menu actions
-  characterBtn.addEventListener('click', () => {
-    const open = !root.classList.contains('menu-open');
-    setMenuOpen(open);
-    if (open) say('Want me to dance or change my look?', { force: true });
-  });
 
   menu.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-action]');
@@ -258,13 +405,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const action = button.dataset.action;
 
     if (action === 'dance') {
-      const dancing = root.classList.toggle('is-dancing');
-      say(dancing ? 'Watch these moves!' : 'Okay, back to coding.', { force: true });
+      startNextDance();
+    } else if (action === 'hi') {
+      wave();
     } else if (action === 'hair') {
       state.prefs.hair = (state.prefs.hair + 1) % HAIRSTYLES.length;
-      if (state.prefs.hair === 0) {
-        state.prefs.hairColor = (state.prefs.hairColor + 1) % HAIR_COLORS.length;
-      }
       savePrefs();
       draw();
       say(`New look: ${HAIRSTYLES[state.prefs.hair].name}. What do you think?`, { force: true });
@@ -281,7 +426,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   reopenBtn.addEventListener('click', () => {
     setHidden(false);
-    say("I'm back! Missed me?", { force: true });
+    wave();
     characterBtn.focus();
   });
 
@@ -293,16 +438,132 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.addEventListener('click', (event) => {
-    if (root.classList.contains('menu-open') && !root.contains(event.target)) {
-      setMenuOpen(false);
-    }
+    if (root.classList.contains('menu-open') && !root.contains(event.target)) setMenuOpen(false);
   });
 
-  // Section messages while scrolling
-  const sections = Object.keys(SECTION_LINES)
-    .map((id) => document.getElementById(id))
-    .filter(Boolean);
+  // ---------- Dragging ----------
+  const EDGE = 8;
 
+  // Mirrors the layout on the left half of the screen and keeps the character in place.
+  // Returns how far the widget box moved, so a drag in progress can follow it.
+  const updateSide = () => {
+    const before = characterBtn.getBoundingClientRect();
+    const rootRect = root.getBoundingClientRect();
+    const onLeft = before.left + before.width / 2 < window.innerWidth / 2;
+    if (onLeft === root.classList.contains('on-left')) return { dx: 0, dy: 0 };
+    root.classList.toggle('on-left', onLeft);
+    const after = characterBtn.getBoundingClientRect();
+    const target = placeAt(rootRect.left + (before.left - after.left), rootRect.top + (before.top - after.top));
+    return { dx: target.left - rootRect.left, dy: target.top - rootRect.top };
+  };
+
+  function placeAt(x, y) {
+    const maxX = window.innerWidth - root.offsetWidth - EDGE;
+    const maxY = window.innerHeight - root.offsetHeight - EDGE;
+    const left = Math.round(Math.min(Math.max(EDGE, x), Math.max(EDGE, maxX)));
+    const top = Math.round(Math.min(Math.max(EDGE, y), Math.max(EDGE, maxY)));
+    root.style.left = `${left}px`;
+    root.style.top = `${top}px`;
+    root.style.right = 'auto';
+    root.style.bottom = 'auto';
+    return { left, top };
+  }
+
+  let drag = null;
+  let suppressClick = false;
+
+  characterBtn.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const rect = root.getBoundingClientRect();
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, moved: false };
+    try { characterBtn.setPointerCapture(event.pointerId); } catch (e) { /* not supported */ }
+  });
+
+  characterBtn.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 6) return;
+      drag.moved = true;
+      root.classList.add('is-dragging');
+      setMenuOpen(false);
+      hideBubble();
+      setPose('held');
+    }
+    placeAt(drag.left + dx, drag.top + dy);
+    const shift = updateSide();
+    drag.left += shift.dx;
+    drag.top += shift.dy;
+  });
+
+  const endDrag = (event) => {
+    if (!drag || (event && event.pointerId !== drag.id)) return;
+    const moved = drag.moved;
+    drag = null;
+    if (!moved) return;
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    root.classList.remove('is-dragging');
+    updateSide();
+    const rect = root.getBoundingClientRect();
+    state.prefs.pos = { x: Math.round(rect.left), y: Math.round(rect.top), left: root.classList.contains('on-left') };
+    savePrefs();
+    setPose('stand');
+    root.classList.remove('is-landing');
+    void root.offsetWidth;
+    root.classList.add('is-landing');
+    setTimeout(() => root.classList.remove('is-landing'), 500);
+  };
+
+  characterBtn.addEventListener('pointerup', endDrag);
+  characterBtn.addEventListener('pointercancel', endDrag);
+
+  characterBtn.addEventListener('click', (event) => {
+    if (suppressClick) {
+      event.preventDefault();
+      return;
+    }
+    const open = !root.classList.contains('menu-open');
+    setMenuOpen(open);
+    if (open) say('Want me to dance or change my look?', { force: true });
+  });
+
+  window.addEventListener('resize', () => {
+    if (!state.prefs.pos) return;
+    const rect = root.getBoundingClientRect();
+    placeAt(rect.left, rect.top);
+  });
+
+  // ---------- Idle: laptop, then sleep ----------
+  const markActive = () => {
+    state.lastActive = Date.now();
+    if (state.pose === 'laptop') {
+      setPose('stand');
+    } else if (state.pose === 'sleep') {
+      setPose('stretch', { ms: 1100 });
+      say("Huh? I'm up, I'm up!", { force: true, duration: 2500 });
+    }
+  };
+
+  ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach((type) => {
+    window.addEventListener(type, markActive, { passive: true });
+  });
+
+  setInterval(() => {
+    if (document.hidden || state.prefs.hidden || drag) return;
+    const idle = Date.now() - state.lastActive;
+    if (idle >= IDLE_SLEEP_MS && state.pose === 'laptop') {
+      hideBubble();
+      setPose('sleep');
+    } else if (idle >= IDLE_LAPTOP_MS && state.pose === 'stand') {
+      hideBubble();
+      setPose('laptop');
+    }
+  }, 1000);
+
+  // ---------- Section messages while scrolling ----------
+  const sections = Object.keys(SECTION_LINES).map((id) => document.getElementById(id)).filter(Boolean);
   if ('IntersectionObserver' in window && sections.length) {
     const sectionObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
@@ -316,7 +577,9 @@ document.addEventListener('DOMContentLoaded', () => {
     sections.forEach((section) => sectionObserver.observe(section));
   }
 
-  // Hover and focus messages
+  // ---------- Hover and focus messages ----------
+  const cleanText = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+
   const hoverLineFor = (target) => {
     let el;
     if ((el = target.closest('.project-card'))) {
@@ -325,21 +588,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if ((el = target.closest('.skill-pill'))) {
       const skill = cleanText(el);
-      const index = skill.length % SKILL_LINES.length;
-      return SKILL_LINES[index](skill);
+      return SKILL_LINES[skill.length % SKILL_LINES.length](skill);
     }
-    if ((el = target.closest('.nav-link, .mobile-nav-link, .footer-link'))) {
-      return `Jump to ${cleanText(el).toLowerCase()}.`;
-    }
+    if ((el = target.closest('.nav-link, .mobile-nav-link, .footer-link'))) return `Jump to ${cleanText(el).toLowerCase()}.`;
     if (target.closest('#themeToggle')) return 'Switch the lights. I look good in both.';
     if (target.closest('#heroImageFrame')) return "That's the real me. I'm the pixel version.";
     if (target.closest('.cta-primary')) return 'My projects are this way!';
     if (target.closest('.cta-secondary')) return "Let's talk about your idea.";
     if (target.closest('#toggleProjectsBtn')) return "There's more where that came from.";
-    if ((el = target.closest('.social-circle-link'))) {
-      const label = el.getAttribute('aria-label') || 'there';
-      return `Find me on ${label}.`;
-    }
+    if ((el = target.closest('.social-circle-link'))) return `Find me on ${el.getAttribute('aria-label') || 'there'}.`;
     if ((el = target.closest('.process-step'))) {
       const number = cleanText(el.querySelector('.process-step-number'));
       const title = cleanText(el.querySelector('.process-step-title'));
@@ -352,25 +609,24 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   let hoverTimer = null;
-  const onPointerOver = (event) => {
-    if (root.contains(event.target)) return;
-    const line = hoverLineFor(event.target);
-    if (!line) return;
-    clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(() => say(line), 180);
-  };
-
   const canHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
   if (canHover) {
-    document.addEventListener('mouseover', onPointerOver, { passive: true });
+    document.addEventListener('mouseover', (event) => {
+      if (root.contains(event.target) || drag) return;
+      const line = hoverLineFor(event.target);
+      if (!line) return;
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => say(line), 180);
+    }, { passive: true });
   }
+
   document.addEventListener('focusin', (event) => {
     if (root.contains(event.target)) return;
     const line = hoverLineFor(event.target);
     if (line) say(line);
   });
 
-  // Celebrate when the contact form is sent
+  // ---------- Contact form reactions ----------
   const contactStatus = document.getElementById('contactFormStatus');
   if (contactStatus && 'MutationObserver' in window) {
     new MutationObserver(() => {
@@ -383,7 +639,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }).observe(contactStatus, { attributes: true, attributeFilter: ['class'] });
   }
 
-  // Eyes follow the cursor, and the buddy blinks
+  // ---------- Eyes follow the cursor, and he blinks ----------
   let lookFrame = null;
   document.addEventListener('mousemove', (event) => {
     if (lookFrame) return;
@@ -402,7 +658,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (!prefersReducedMotion) {
     setInterval(() => {
-      if (document.hidden || state.prefs.hidden) return;
+      if (document.hidden || state.prefs.hidden || state.pose === 'sleep') return;
       state.blink = true;
       draw();
       setTimeout(() => {
@@ -412,10 +668,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 3200);
   }
 
-  // Start
+  // ---------- Start ----------
   setMenuOpen(false);
-  draw();
+  if (state.prefs.pos) {
+    root.classList.toggle('on-left', state.prefs.pos.left);
+    placeAt(state.prefs.pos.x, state.prefs.pos.y);
+  }
   if (state.prefs.hidden) {
     root.classList.add('is-hidden');
+    draw();
+  } else {
+    setPose('stand');
+    setTimeout(() => wave({ quiet: false }), 700);
   }
 });
